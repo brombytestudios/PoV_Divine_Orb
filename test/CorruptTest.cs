@@ -8,6 +8,11 @@
 // 2. CorruptGate: Mirror darf auf korrumpierte Items, alles andere nicht.
 // 3. Echte pt.gear aus einer Kopie der Charakterdatei: Kandidaten (Praefix/Suffix, nicht inert, kein Effekt-Affix, Werte
 //    bekannt) mit PoVs eigenen ItemTooltip.Inert und GearEvaluator.OncePerFamily; dazu die Zeilenfolge im Tooltip.
+// 05.12.2026 (1.3.2, PoV 7.1.2): PoV 7.1 hat in RuneTarget.Prefix ein zweites ItemCorruption.Is (Legendary-Sperre). Das Tor
+// gehoert hinter das Is, dem TellCannotModify folgt; jedes andere Is bleibt ohne Tor. Die nachgebaute Folge hat darum
+// jetzt TellCannotModify wie das echte IL (1.3.1 baut das Tor ohne diese Pruefung ein). Unter PoV 7 offline nur mit
+// <managed-patched> (assembly_valheim ohne Default-Interface-Methoden, Patch-ManagedForTests.ps1) vor <Managed>.
+// Ausfuehrlicher fuer 1.3.2: Pov712Test.cs.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -98,23 +103,28 @@ static class CorruptTest
         {
             MethodInfo m = now[i].operand as MethodInfo;
             if (m == null || m.Name != "Is" || m.DeclaringType.FullName != "PassiveTree.ItemCorruption") continue;
-            seen++;
-            for (int k = Math.Max(0, i - 2); k <= Math.Min(now.Count - 1, i + 3); k++) System.Console.WriteLine("  " + (k == i ? ">" : " ") + " " + now[k]);
-            bool ok = i + 2 < now.Count && now[i + 1].opcode == OpCodes.Ldloc_2 && (now[i + 2].operand as MethodInfo) != null
-                && ((MethodInfo)now[i + 2].operand).Name == "CorruptGate" && now[i + 3].opcode == OpCodes.Brfalse_S;
-            Check(ok, "nach ItemCorruption.Is folgt nicht ldloc.2; call CorruptGate; brfalse.s");
+            for (int k = Math.Max(0, i - 2); k <= Math.Min(now.Count - 1, i + 5); k++) System.Console.WriteLine("  " + (k == i ? ">" : " ") + " " + now[k]);
+            bool gated = i + 2 < now.Count && now[i + 1].opcode == OpCodes.Ldloc_2 && (now[i + 2].operand as MethodInfo) != null
+                && ((MethodInfo)now[i + 2].operand).Name == "CorruptGate";
+            int j = gated ? i + 3 : i + 1;
+            bool lockIs = j + 1 < now.Count && (now[j].opcode == OpCodes.Brfalse_S || now[j].opcode == OpCodes.Brfalse)
+                && (now[j + 1].operand as MethodInfo) != null && ((MethodInfo)now[j + 1].operand).Name == "TellCannotModify";
+            if (lockIs) { seen++; Check(gated, "Korrumpiert-Sperre (Is, TellCannotModify) ohne Tor"); }
+            else Check(!gated, "Tor an einem anderen ItemCorruption.Is (PoV 7.1: Legendary-Sperre)");
         }
-        Check(seen == 1, "ItemCorruption.Is " + seen + "x statt 1x");
+        Check(seen == 1, "Korrumpiert-Sperre " + seen + "x statt 1x");
         if (now.Count > 0) Check((int)plug.GetField("mirrorGateHooks", S).GetValue(null) == 1, "mirrorGateHooks != 1");
 
         // 1b. Transpiler direkt auf einer nachgebauten Befehlsfolge (Aufbau aus Mono.Cecil, PoV 6.0.16):
         //     ldloc.2; ldstr "PT_RuneOfInsight"; ... ldarg.2; call ItemCorruption.Is; brfalse.s
         {
             MethodInfo isM = AccessTools.Method(AccessTools.TypeByName("PassiveTree.ItemCorruption"), "Is", new[] { typeof(ItemDrop.ItemData) });
+            MethodInfo tellM = AccessTools.Method(AccessTools.TypeByName("PassiveTree.ItemCorruption"), "TellCannotModify");
             var fake = new List<CodeInstruction> {
                 new CodeInstruction(OpCodes.Stloc_2), new CodeInstruction(OpCodes.Ldloc_2), new CodeInstruction(OpCodes.Ldstr, "PT_RuneOfInsight"),
                 new CodeInstruction(OpCodes.Pop), new CodeInstruction(OpCodes.Pop),
                 new CodeInstruction(OpCodes.Ldarg_2), new CodeInstruction(OpCodes.Call, isM), new CodeInstruction(OpCodes.Brfalse_S, null),
+                new CodeInstruction(OpCodes.Call, tellM),
                 new CodeInstruction(OpCodes.Ldarg_2), new CodeInstruction(OpCodes.Call, isM), new CodeInstruction(OpCodes.Pop) };
             var outList = new List<CodeInstruction>((IEnumerable<CodeInstruction>)plug.GetMethod("RuneTargetTranspiler", S).Invoke(null, new object[] { fake }));
             int gates = 0;

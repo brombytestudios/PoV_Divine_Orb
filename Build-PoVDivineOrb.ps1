@@ -11,16 +11,22 @@ Baut das Plugin "PoV Divine Orb" (Divine Orb und Mirror of Kalandra) nach Tools\
 - Ergebnis: dist\Senfdeckel-PoVDivineOrb\PoVDivineOrb.dll und dist\Senfdeckel-PoVDivineOrb.sha256.txt.
   Gehoert nach BepInEx\plugins\Senfdeckel-PoVDivineOrb\ bei allen Spielern und auf dem Server.
 
+- -Line pov712 (seit 1.3.2, 05.12.2026): baut aus src-pov712\ nach dist-pov712\ (Anpassung an PoV 7.1.2, laeuft auch
+  unter 7.0.2). Ohne Parameter wie bisher src\ -> dist\.
+
 .EXAMPLE
 .\Tools\PoVDivineOrb\Build-PoVDivineOrb.ps1
+.\Tools\PoVDivineOrb\Build-PoVDivineOrb.ps1 -Line pov712
 #>
 [CmdletBinding()]
-param()
+param([ValidateSet('', 'pov712')][string]$Line = '')
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 $root = Split-Path -Parent (Split-Path -Parent $here)
-$src = Join-Path $here 'src'
-$out = Join-Path $here 'dist\Senfdeckel-PoVDivineOrb'
+$suffix = if ($Line) { '-' + $Line } else { '' }
+$src = Join-Path $here ('src' + $suffix)
+$distDir = Join-Path $here ('dist' + $suffix)
+$out = Join-Path $distDir 'Senfdeckel-PoVDivineOrb'
 
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
@@ -51,6 +57,6 @@ $refArgs = @(("/r:" + (Join-Path $core 'BepInEx.dll')), ("/r:" + (Join-Path $cor
 if ($LASTEXITCODE -ne 0) { throw 'Kompilieren fehlgeschlagen.' }
 
 $lines = foreach ($f in Get-ChildItem $out -File) { '{0}  {1}  {2} Byte' -f (Get-FileHash $f.FullName -Algorithm SHA256).Hash, $f.Name, $f.Length }
-$lines | Set-Content (Join-Path $here 'dist\Senfdeckel-PoVDivineOrb.sha256.txt') -Encoding ASCII
+$lines | Set-Content (Join-Path $distDir 'Senfdeckel-PoVDivineOrb.sha256.txt') -Encoding ASCII
 $lines | ForEach-Object { Write-Host $_ }
 Write-Host "Gebaut: $out (gegen BepInEx aus $($bep.name) $($bep.version), Valheim aus server\)"
