@@ -310,7 +310,7 @@ static class TierTest721
         it.m_shared = new ItemDrop.ItemData.SharedData();
         it.m_shared.m_name = "$test_item";
         it.m_customData = new Dictionary<string, string>();
-        it.m_customData["pt.gear"] = raw;
+        it.m_customData["pt.gear"] = raw; it.m_customData["pt.born"] = "2"; /* ab PoV 7.4.0: Item gilt als unter 7.4.0 entstanden (Identify.Current); 7.3.0 stoert die Marke nicht */
         return it;
     }
 

@@ -4,7 +4,7 @@
 
 > **Unofficial sub mod** by Valheim_Senfdeckel. It is not part of Path of Valheiman and is not made, supported or endorsed by treextr or by the authors of the other mods it works with.
 
-Unofficial add-on for **Path of Valheiman 6.0.16**, also runs with **7.0.2, 7.1.2, 7.2.1 and 7.3.0 (beta)**: three rare currency items for PoV's loot system.
+Unofficial add-on for **Path of Valheiman 7** (7.5.1): three rare currency items for PoV's loot system.
 
 ## Items
 
@@ -30,10 +30,16 @@ Install with a mod manager (for example Gale), or put the DLL into `BepInEx/plug
 
 ## Compatibility
 
-- Requires Path of Valheiman 6.0.16. Works together with [PoV Mirror Well](https://valheim.hexium.gg/mods/Valheim_Senfdeckel/PoV_Mirror_Well) (optional; shared "Mirrored" lock, divine line on reflected rings). The changes of 1.3.2 and 1.3.3 are for PoV 7.1 and newer; these two versions were not run under 6.0.16.
-- **Path of Valheiman 7.0.2, 7.1.2, 7.2.1 and 7.3.0 (beta):** use 1.3.3. Version 1.3.1 does not work correctly with PoV 7.1 or newer. PoV 7 recalculates item values when a character is loaded; the mod keeps divine, doubled and inverted values. Install it on the server and on every player **before the first load under PoV 7**. Items copied by PoV's Tear of the Nameless take no orb. PoV 7 is not on Hexium yet, so the dependency still points to 6.0.16; if you play the beta, install PoV 7 yourself.
-- **PoV 7.1 and newer:** PoV's Looking-Glass anvil takes no mirrored items, no items with a divine property and no Mirror Well rings (reflected, or still waiting for a choice). The anvil window shows the reason and nothing is used up. Every player needs 1.3.3 for this lock.
-- **How 1.3.3 was checked:** automated offline tests against the code of PoV 7.0.2, 7.1.2 and 7.2.1, and it loads without warnings on a local test server and a local test client with PoV 7.2.1. The value protection was checked on a test server, not yet in game. The anvil lock and the changes to the Mirror have not been checked in game. Version 1.3.3 runs on our server since 2026-12-07, first with PoV 7.2.1 and since that evening with PoV 7.3.0; its offline binding tests also pass against the PoV 7.3.0 file.
+- Requires Path of Valheiman 7. PoV 7 is not on Hexium yet, so this package lists no PoV dependency: install PoV 7 yourself. **PoV 6 is no longer supported;** older versions listed PoV 6.0.16 as their dependency. Works together with [PoV Mirror Well](https://valheim.hexium.gg/mods/Valheim_Senfdeckel/PoV_Mirror_Well) (optional; shared "Mirrored" lock, divine line on reflected rings).
+- **Path of Valheiman 7.5.1:** use 1.3.5. Live on our server since 2026-12-09 (our Version 3.0.0), on the server and on every player.
+  - Server run without players: 77 plugins loaded, 0 failed. Free test by one player, about 17 minutes: the client loaded 101 plugins, 0 failed, with no error line of this mod. Its log shows the value protection, the Looking-Glass lock and the red tooltip header (on PoV's cards) switched on.
+  - Offline: all 16 test runs pass against the PoV 7.5.1 file, with the same counts as under 7.5.0; they also pass against 7.4.0 and 7.3.0.
+  - Read from the code of PoV 7.5.0 and checked offline with the items of a character copy: nothing found that damages, duplicates or misrolls items. Mirrored and corrupted items from older PoV versions keep their values. By its code, the Divine Orb and the Mirror still refuse quivers.
+  - Not checked one by one in the game under 7.5.1: the red header, the locks, the value protection and the three items.
+- **PoV 7.4 and newer:** use 1.3.5 or newer. With 1.3.3 the red tooltip header of items corrupted by the Corrupted Divine Orb is missing there.
+- PoV 7 recalculates item values when a character is loaded; the mod keeps divine, doubled and inverted values. Install it on the server and on every player **before the first load under PoV 7**. Items copied by PoV's Tear of the Nameless take no orb. Version 1.3.1 does not work correctly with PoV 7.1 or newer.
+- **PoV 7.1 and newer:** PoV's Looking-Glass anvil takes no mirrored items, no items with a divine property and no Mirror Well rings (reflected, or still waiting for a choice). The anvil window shows the reason and nothing is used up. Every player needs 1.3.3 or newer for this lock.
+- **Earlier checks of 1.3.3:** automated offline tests against the code of PoV 7.0.2, 7.1.2 and 7.2.1, and it loads without warnings on a local test server and a local test client with PoV 7.2.1. The value protection was checked on a test server, not yet in game. The anvil lock and the changes to the Mirror have not been checked in game. Version 1.3.3 ran on our server from 2026-12-07 to 2026-12-09, first with PoV 7.2.1 and from that evening with PoV 7.3.0; its offline binding tests also pass against the PoV 7.3.0 file.
 - **Do not remove the mod once orbs exist in your world.** Valheim deletes items it does not know.
 
 ## Credits
@@ -43,8 +49,8 @@ Install with a mod manager (for example Gale), or put the DLL into `BepInEx/plug
 
 ## Source in this repository
 
-- `src-pov721`: the current line (1.3.3) that this page describes, built for Path of Valheiman 7.x. Build it with `Build-PoVDivineOrb-pov721.ps1`.
-- `src`: the earlier line (1.3.1).
+- `src-1.3.5`: the current line (1.3.5) that this page describes, built for Path of Valheiman 7.5.1. Build it with `Build-PoVDivineOrb-1.3.5.ps1`.
+- `src-pov721`: the earlier line (1.3.3) for Path of Valheiman 7.2.1 and 7.3.0.
 
 ## Download
 

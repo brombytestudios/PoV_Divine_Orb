@@ -113,9 +113,41 @@ static class Pov712Test
             new object[] { AccessTools.Method(tRefresh, "Refresh", new[] { typeof(ItemDrop.ItemData) }), "RefreshPostfix" },
             new object[] { AccessTools.Method(tSkin, "Dress", new[] { typeof(InventoryElement), typeof(ItemDrop.ItemData) }), "Red.DressPostfix" },
             new object[] { AccessTools.Method(tTip, "Head"), "Red.HeadPostfix" },
-            new object[] { AccessTools.Method(tTip, "Crest", new[] { tSheet, tModel }), "Red.CrestPrefix" },
             new object[] { AccessTools.Method(tSheet, "ArtBox"), "Red.ArtBoxPrefix" },
         };
+        // Kopf-Ziele (08.12.2026, PoV 7.4.0): ab Divine Orb 1.3.4 waehlt Red.HeadTargets je PoV-Fassung (CardHeading und
+        // ClassicCrest, bis 7.3.0 Crest); 1.3.3 und aelter haken fest auf Crest ein. Jedes Ziel muss von ItemTooltip.Show
+        // gerufen werden: unter 7.4.0 gibt es Crest noch, aber nur als Huelle ohne Aufrufer, ein Patch darauf wirkt nicht.
+        MethodInfo headTargets = tRed.GetMethod("HeadTargets", S);
+        var heads = new List<MethodInfo>();
+        var headMissing = new List<string>();
+        if (headTargets != null) heads = (List<MethodInfo>)headTargets.Invoke(null, new object[] { tTip, tSheet, tModel, headMissing });
+        else heads.Add(AccessTools.Method(tTip, "Crest", new[] { tSheet, tModel }));
+        Check(heads.Count > 0 && heads[0] != null && headMissing.Count == 0, "Kopf-Ziele: " + heads.Count + " gefunden, fehlt: " + string.Join("; ", headMissing.ToArray()));
+        var shown = new HashSet<int>();
+        MethodInfo show = AccessTools.Method(tTip, "Show", new[] { tSheet, tModel });
+        Check(show != null, "ItemTooltip.Show(Sheet, Model) fehlt");
+        if (show != null)
+            foreach (CodeInstruction ci in PatchProcessor.GetOriginalInstructions(show))
+            {
+                MethodBase mb = ci.operand as MethodBase;
+                if (mb != null && mb.DeclaringType == tTip) shown.Add(mb.MetadataToken);
+            }
+        var headNames = new List<string>();
+        foreach (MethodInfo hm in heads)
+        {
+            if (hm == null) continue;
+            headNames.Add(hm.Name);
+            targets.Add(new object[] { hm, "Red.CrestPrefix" });
+            targets.Add(new object[] { hm, "Red.CrestFinalizer" });
+            Check(shown.Contains(hm.MetadataToken), "Kopf-Ziel ItemTooltip." + hm.Name + " wird von ItemTooltip.Show nicht gerufen (tote Stelle, Kopf bliebe in PoVs Farbe)");
+        }
+        foreach (string n in new[] { "CardHeading", "ClassicCrest", "Crest" })
+        {
+            MethodInfo pm = tTip.GetMethod(n, All | BindingFlags.DeclaredOnly, null, new[] { tSheet, tModel }, null);
+            if (pm != null && shown.Contains(pm.MetadataToken)) Check(headNames.Contains(n), "ItemTooltip.Show ruft " + n + ", der rote Kopf ist dort nicht eingehakt");
+        }
+        System.Console.WriteLine("  Kopf-Ziele: " + string.Join(", ", headNames.ToArray()) + " (alle von ItemTooltip.Show gerufen: " + (bad == 0 ? "ja" : "siehe FEHLER") + ")");
         foreach (object[] t in targets)
         {
             MethodInfo target = t[0] as MethodInfo;
@@ -475,7 +507,7 @@ static class Pov712Test
         it.m_shared = new ItemDrop.ItemData.SharedData();
         it.m_shared.m_name = "$test_item";
         it.m_customData = new Dictionary<string, string>();
-        it.m_customData["pt.gear"] = raw;
+        it.m_customData["pt.gear"] = raw; it.m_customData["pt.born"] = "2"; /* ab PoV 7.4.0: Item gilt als unter 7.4.0 entstanden (Identify.Current); 7.3.0 stoert die Marke nicht */
         return it;
     }
 

@@ -23,6 +23,35 @@
 // Divine Orb, keinen Corrupted Orb und keinen Spiegelbrunnen (Pruefung in WhyNotFullRare) und keinen Mirror of Kalandra.
 // Umgekehrt prallte die Tear schon vorher an unseren gesperrten Items ab (fremde Rune); fuer Mirrored-Items jetzt mit
 // eigener Meldung. Unter PoV 6.0.16 gibt es den Schluessel nicht, dort aendert sich nichts.
+// 1.3.2 (PoV 7.1.2, 05.12.2026; laeuft weiter unter 7.0.2, Pruefung mit Mono.Cecil, Docs\PoV-7.0.3-Befund.md):
+// - Mirror auf korrumpierten Items: PoV 7.1 setzt in Identify.RuneTarget.Prefix vor die Korrumpiert-Sperre eine
+//   Legendary-Sperre mit eigenem ItemCorruption.Is. Der Transpiler nahm "das erste Is" und sass damit unter 7.1.2 an
+//   der falschen Stelle (Mirror auf Korrumpierten wieder gesperrt, Log meldete trotzdem Erfolg). Jetzt: das erste Is
+//   nach "PT_RuneOfInsight", dem PoVs TellCannotModify folgt; Diagnosezeile je Mirror-Klick auf ein korrumpiertes Item.
+// - Legendary (Rarity 4, Looking-Glass): der Mirror lehnt sie selbst ab (PoV sperrt sie beim Klick ohnehin).
+// - Werte-Schutz: Looking-Glass-Legendaries behalten die Daten des Rare-Items und bekommen PoVs uebernommene
+//   Eigenschaften (Place Reflected) hinten angehaengt. Faktoren gelten dann fuer die ersten Eigenschaften, die
+//   angehaengten bleiben 1 (vorher: Laenge passt nicht -> kein Schutz). Diagnosezeile je solchem Item.
+// - Corrupted Orb: Eigenschaften, die PoV 7.1 im Tooltip ausblendet (ItemGrants.GrantingAffix, gewaehrte Gems), zaehlen
+//   weder als Kandidat noch beim Einfaerben der roten Zeile.
+// - Attribute: PoV 7.1.1 nennt AttrMight/AttrFinesse/AttrSpirit jetzt AttrStrength/AttrDexterity/AttrIntelligence (gleiche
+//   Zahlen 246-248, PoV liest die alten Namen weiter). Gespeichert wird weiter der alte Name (lesbar unter 7.0.2 und
+//   7.1.2); kennt PoV einen Namen nicht, wird der Name der anderen Generation versucht.
+// 1.3.3 (PoV 7.2.1, 06.12.2026, Wunsch des Nutzers: eigene Items im Looking-Glass sperren; laeuft weiter unter 7.0.2 und 7.1.2):
+// - Looking-Glass-Amboss (PoV 7.1+, ReflectionRecipe.Read): Items mit "senfdeckel.mirrored", "senfdeckel.reflected",
+//   "senfdeckel.divine" oder "senfdeckel.well.pending" nimmt der Amboss nicht, als Rare und als Unique. Postfix setzt
+//   ReflectionRecipe.Error wie PoV bei seinen "pt.reflected"-Kopien: das Fenster zeigt den Grund, Forge gibt null zurueck,
+//   nichts wird verbraucht, die Items bleiben im Amboss-Fach. Diagnosezeile je Sperre. PoV 7.0.2: kein Amboss, kein Patch.
+//   PoV Mirror Well ab 1.2.2 traegt dieselbe Sperre und laesst sie Divine Orb, sobald dieser Read gepatcht hat.
+// 1.3.4 (PoV 7.4.0, 08.12.2026; laeuft weiter unter 7.3.0 und aelter): roter Tooltip-Kopf an der neuen Stelle. PoV 7.4.0
+//   zeichnet den Kopf in ItemTooltip.Show je nach Stil mit CardHeading (PoV 2.0) oder ClassicCrest (PoV klassisch);
+//   Crest ist dort nur noch eine Huelle ohne Aufrufer, der Patch darauf wirkte nicht mehr. Red.HeadTargets waehlt die
+//   Ziele je PoV-Fassung. Sonst unveraendert gegenueber 1.3.3. Docs\DivineOrb-MirrorWell-PoV740.md.
+// 1.3.5 (PoV 7.5.0, 08.12.2026; laeuft weiter unter 7.4.0, 7.3.0 und aelter): PoV 7.5.0 hat den klassischen Tooltip-Stil
+//   entfernt (ItemTooltip.ClassicCrest, GemCrest und Sheet.ClassicSurface gibt es nicht mehr); es bleiben die Karten
+//   "PoV 2.0" (CardHeading). Ein fehlendes ClassicCrest ist deshalb kein Fehler mehr: keine Warnung je Start. Was nur der
+//   klassische Kopf braucht (Rarity.Style.RailLow und Wash, Sheet.ArtBox fuer den Kopf-Nebel), ist jetzt optional und wird
+//   ohne klassischen Kopf nicht eingehakt. Sonst unveraendert gegenueber 1.3.4. Docs\DivineOrb-MirrorWell-PoV750.md.
 //
 // Der Orb gibt einem Rare-Item mit allen 6 Eigenschaften (3 Praefixe + 3 Suffixe, identifiziert, nicht Unique, nicht
 // korrumpiert) einen 7., roten Enchant. Ein weiterer Orb wuerfelt ihn neu (andere Zeile). Die Werte kommen aus einer
@@ -67,7 +96,7 @@ namespace Senfdeckel.PoVDivineOrb
     {
         public const string PluginGuid = "senfdeckel.povdivineorb";
         public const string PluginName = "PoV Divine Orb";
-        public const string PluginVersion = "1.3.1";
+        public const string PluginVersion = "1.3.5";
         const string PovGuid = "treextr.pathofvalheiman";
 
         public const string PrefabName = "Senf_DivineOrb";
@@ -228,6 +257,10 @@ namespace Senfdeckel.PoVDivineOrb
         // 1.3.0 (Corrupted Divine Orb)
         static MethodInfo mEnvDecode, mEnvWrite, mInert, mOncePerFamily, mCorruptSet;
         static FieldInfo fAffPlace, fRawValue;
+        // 1.3.2 (PoV 7.1): Gem gewaehrende Eigenschaften (im Tooltip ausgeblendet); fehlt unter 7.0.2
+        static MethodInfo mGrantingAffix;
+        const int LegendaryRarity = 4;        // Valheiman.Api.Rarity.Legendary / PassiveTree.ItemRarity.Legendary
+        const int ReflectedPlace = 2;         // PassiveTree.Loot.LootCatalog.Place.Reflected (PoV 7.1, Looking-Glass)
 
         static GameObject prefab;          // Divine Orb
         static GameObject mirrorPrefab;    // Mirror of Kalandra
@@ -274,6 +307,7 @@ namespace Senfdeckel.PoVDivineOrb
             PatchMirrorOnCorrupted(harmony, failed);
             PatchRefreshGuard(harmony);
             Red.Patch(harmony, failed);
+            Glass.Patch(harmony, failed);
             CheckCorruptApi(failed);
             if (failed.Count > 0)
                 log.LogWarning("PoV Divine Orb: nicht alles eingehakt (" + string.Join(", ", failed.ToArray()) + ").");
@@ -466,6 +500,8 @@ namespace Senfdeckel.PoVDivineOrb
             }
             Type tCorruption = AccessTools.TypeByName("PassiveTree.ItemCorruption");
             mCorruptSet = tCorruption != null ? AccessTools.Method(tCorruption, "Set", new[] { typeof(ItemDrop.ItemData) }) : null;
+            Type tGrants = AccessTools.TypeByName("PassiveTree.Gems.ItemGrants");
+            mGrantingAffix = tGrants != null ? AccessTools.Method(tGrants, "GrantingAffix", new[] { typeof(string) }) : null;
             return failed.Count == 0;
         }
 
@@ -991,6 +1027,7 @@ namespace Senfdeckel.PoVDivineOrb
                 int place = Convert.ToInt32(fAffPlace.GetValue(a));
                 if (place != 0 && place != 1) continue;
                 if ((bool)mInert.Invoke(null, new object[] { a })) continue;
+                if (HiddenGrant(a)) continue;
                 if ((bool)mOncePerFamily.Invoke(null, new object[] { a })) continue;
                 IList mods = fAffMods.GetValue(a) as IList;
                 if (mods == null || mods.Count == 0) continue;
@@ -1042,6 +1079,16 @@ namespace Senfdeckel.PoVDivineOrb
             return false;
         }
 
+        // PoV 7.1 (ItemTooltip.GearRows): Eigenschaften, die einen Gem gewaehren (ItemGrants.GrantingAffix), bekommen keine
+        // Tooltip-Zeile. Sie zaehlen darum weder als Kandidat noch beim Abzaehlen der roten Zeile. Unter 7.0.2 gibt es die
+        // Methode nicht (dort hat jede Eigenschaft ihre Zeile): false.
+        static bool HiddenGrant(object affix)
+        {
+            if (mGrantingAffix == null || fAffDef == null || affix == null) return false;
+            try { return (bool)mGrantingAffix.Invoke(null, new object[] { fAffDef.GetValue(affix) as string }); }
+            catch (Exception e) { Fail("ItemGrants.GrantingAffix", e); return false; }
+        }
+
         // Text der Eigenschaft def ueber Valheiman.Api.Items.Affixes (null, falls nicht gefunden).
         static string AffixText(ItemDrop.ItemData it, string def)
         {
@@ -1070,8 +1117,12 @@ namespace Senfdeckel.PoVDivineOrb
 
         // PoVs Klick-Pruefung (Identify.RuneTarget.Prefix) laesst auf korrumpierten Items nur Insight, Wetzsteine,
         // Aufstieg und Sigille zu und bricht sonst vor RuneActions ab. Der Mirror of Kalandra soll sie weiter kopieren:
-        // hinter dem einen Aufruf von ItemCorruption.Is(item) steht jetzt ein Tor mit dem Runennamen (lokal 2).
+        // hinter dem Aufruf von ItemCorruption.Is(item) dieser Sperre steht ein Tor mit dem Runennamen (lokal 2).
+        // 1.3.2: PoV 7.1 hat davor eine Legendary-Sperre mit einem eigenen ItemCorruption.Is (Rune of Corruption auf einem
+        // schon korrumpierten Legendary). Gesucht wird darum das erste Is nach "ldloc.2; ldstr PT_RuneOfInsight", hinter dem
+        // PoVs ItemCorruption.TellCannotModify folgt (PoV 7.0.2 und 7.1.2 gleich); sonst wird nichts geaendert.
         static int mirrorGateHooks;
+        static int mirrorGateAt = -1;
 
         static void PatchMirrorOnCorrupted(Harmony h, List<string> failed)
         {
@@ -1083,8 +1134,9 @@ namespace Senfdeckel.PoVDivineOrb
                 if (target == null) { failed.Add("Identify.RuneTarget.Prefix (Mirror auf Corrupted)"); return; }
                 mirrorGateHooks = 0;
                 h.Patch(target, null, null, new HarmonyMethod(AccessTools.Method(typeof(PoVDivineOrbPlugin), "RuneTargetTranspiler")));
-                if (mirrorGateHooks == 1) log.LogInfo("Mirror of Kalandra kopiert auch korrumpierte Items.");
-                else failed.Add("Mirror auf Corrupted (ItemCorruption.Is " + mirrorGateHooks + "x mit Runenname gefunden)");
+                if (mirrorGateHooks == 1)
+                    log.LogInfo("Mirror of Kalandra kopiert auch korrumpierte Items (Tor hinter ItemCorruption.Is der Korrumpiert-Sperre, IL-Stelle " + mirrorGateAt + ").");
+                else failed.Add("Mirror auf Corrupted (Korrumpiert-Sperre mit Runenname und TellCannotModify " + mirrorGateHooks + "x gefunden)");
             }
             catch (Exception e) { failed.Add("Mirror auf Corrupted"); Fail("RuneTarget", e); }
         }
@@ -1093,32 +1145,53 @@ namespace Senfdeckel.PoVDivineOrb
         {
             MethodInfo gate = AccessTools.Method(typeof(PoVDivineOrbPlugin), "CorruptGate");
             var list = new List<CodeInstruction>(code);
+            // je Lauf neu bestimmen: Harmony baut die Methode neu, wenn ein anderer Mod sie spaeter patcht
+            mirrorGateHooks = 0;
+            mirrorGateAt = -1;
             // Vorbedingung: lokal 2 ist der Runenname (ldloc.2; ldstr "PT_RuneOfInsight"; ...), sonst nichts aendern.
-            bool nameInLoc2 = false;
+            int insight = -1;
             for (int i = 0; i + 1 < list.Count; i++)
-                if (list[i].opcode == OpCodes.Ldloc_2 && list[i + 1].opcode == OpCodes.Ldstr && (list[i + 1].operand as string) == "PT_RuneOfInsight") { nameInLoc2 = true; break; }
-            int found = 0;
-            var res = new List<CodeInstruction>(list.Count + 2);
-            foreach (CodeInstruction ci in list)
-            {
-                res.Add(ci);
-                MethodInfo m = ci.operand as MethodInfo;
-                if (nameInLoc2 && found == 0 && ci.opcode == OpCodes.Call && m != null && m.Name == "Is" && m.DeclaringType != null
-                    && m.DeclaringType.FullName == "PassiveTree.ItemCorruption")
+                if (list[i].opcode == OpCodes.Ldloc_2 && list[i + 1].opcode == OpCodes.Ldstr && (list[i + 1].operand as string) == "PT_RuneOfInsight") { insight = i; break; }
+            if (insight < 0) return list;
+            int at = -1;
+            for (int i = insight + 2; i < list.Count; i++)
+                if (IsCorruptionCall(list[i], "Is"))
                 {
-                    // vorher: item -> Is -> bool; jetzt: item -> Is -> bool, name -> CorruptGate -> bool
-                    res.Add(new CodeInstruction(OpCodes.Ldloc_2));
-                    res.Add(new CodeInstruction(OpCodes.Call, gate));
-                    found++;
+                    if (TellsCannotModify(list, i)) at = i;
+                    break;
                 }
-            }
-            mirrorGateHooks = found;
-            return res;
+            if (at < 0) return list;
+            // vorher: item -> Is -> bool; jetzt: item -> Is -> bool, name -> CorruptGate -> bool
+            list.Insert(at + 1, new CodeInstruction(OpCodes.Ldloc_2));
+            list.Insert(at + 2, new CodeInstruction(OpCodes.Call, gate));
+            mirrorGateHooks = 1;
+            mirrorGateAt = at;
+            return list;
+        }
+
+        static bool IsCorruptionCall(CodeInstruction ci, string name)
+        {
+            MethodInfo m = ci.operand as MethodInfo;
+            return (ci.opcode == OpCodes.Call || ci.opcode == OpCodes.Callvirt) && m != null && m.Name == name && m.DeclaringType != null
+                && m.DeclaringType.FullName == "PassiveTree.ItemCorruption";
+        }
+
+        // Hinter dem Is: Sprung und gleich danach PoVs Meldung "Corrupted items cannot be modified" (TellCannotModify).
+        static bool TellsCannotModify(List<CodeInstruction> list, int i)
+        {
+            for (int k = i + 1; k <= i + 3 && k < list.Count; k++)
+                if (IsCorruptionCall(list[k], "TellCannotModify")) return true;
+            return false;
         }
 
         static bool CorruptGate(bool corrupted, string rune)
         {
-            return corrupted && rune != MirrorName;
+            if (corrupted && rune == MirrorName)
+            {
+                if (log != null) log.LogInfo("Mirror of Kalandra auf ein korrumpiertes Item: PoVs Korrumpiert-Sperre beim Runenklick uebersprungen, der Mirror prueft selbst.");
+                return false;
+            }
+            return corrupted;
         }
 
         // ---------------------------------------------------------------- PoV 7: Werte beim Laden schuetzen (1.3.1)
@@ -1193,13 +1266,36 @@ namespace Senfdeckel.PoVDivineOrb
                 try { g = src(it); }
                 catch (Exception e) { Fail("Werte-Schutz-Quelle", e); }
                 if (g == null) continue;
-                if (g.Length != affs.Count) { WarnOnce("refresh-len", "Faktoren passen nicht zur Zahl der Eigenschaften (" + g.Length + " statt " + affs.Count + ")."); continue; }
+                if (g.Length != affs.Count) g = PadAppended(it, g, affs);
+                if (g == null) continue;
                 if (f == null) f = Ones(affs.Count);
                 for (int i = 0; i < g.Length; i++) f[i] *= g[i];
             }
             if (f == null) return null;
             foreach (float x in f) if (x != 1f) return f;
             return null;
+        }
+
+        // 1.3.2 (PoV 7.1): Der Looking-Glass-Amboss macht aus einem Rare ein Legendary. Er klont das Rare samt aller
+        // Item-Daten (also auch "senfdeckel.reflected") und haengt die vom Unique uebernommenen Eigenschaften mit Place
+        // Reflected (2) hinten an (ReflectionRecipe.Forge). Die Faktoren gelten dann fuer die ersten Eigenschaften, die
+        // angehaengten bleiben 1. Passt es anders nicht (kuerzer, oder dahinter keine Reflected-Eigenschaften): null.
+        static float[] PadAppended(ItemDrop.ItemData it, float[] g, IList affs)
+        {
+            bool reflectedTail = g.Length < affs.Count && fAffPlace != null;
+            if (reflectedTail)
+                for (int i = g.Length; i < affs.Count; i++)
+                    if (Convert.ToInt32(fAffPlace.GetValue(affs[i])) != ReflectedPlace) { reflectedTail = false; break; }
+            if (!reflectedTail)
+            {
+                WarnOnce("refresh-len", "Faktoren passen nicht zur Zahl der Eigenschaften (" + g.Length + " statt " + affs.Count + "); Werte bleiben PoV ueberlassen.");
+                return null;
+            }
+            float[] f = Ones(affs.Count);
+            Array.Copy(g, f, g.Length);
+            log.LogInfo("Werte-Schutz: " + (it.m_shared != null ? it.m_shared.m_name : "?") + " hat " + (affs.Count - g.Length) +
+                        " uebernommene Eigenschaft(en) (Looking-Glass/Legendary); Faktoren fuer die ersten " + g.Length + " von " + affs.Count + ".");
+            return f;
         }
 
         static float[] Ones(int n)
@@ -1275,12 +1371,21 @@ namespace Senfdeckel.PoVDivineOrb
             if (IsMirrored(it)) return "Mirrored items cannot be mirrored again";
             if (IsPovReflected(it)) return "Reflected items cannot be mirrored";
             if (IsPending(it)) return PendingText;
+            if (IsLegendary(it)) return "Legendary items cannot be mirrored";
             if (CategoryOf(it) == Cat.None) return "The mirror only copies weapons, armour, shields, rings and belts";
             bool content;
             string key = BlockingKey(it, out content);
             if (key == null) return null;
             return content ? "This item holds contents or a unique id (" + key + ") and cannot be mirrored"
                            : "This item carries data of another mod (" + key + ") and cannot be mirrored";
+        }
+
+        // 1.3.2: Legendary (PoV 7.1, Looking-Glass-Amboss) gilt bei PoV als fertig; PoVs Runenklick sperrt dort jede Rune ausser
+        // Wetzstein und Rune of Corruption. Der Mirror sagt es selbst (auch fuer die Zielmarkierung ueber CanTarget).
+        static bool IsLegendary(ItemDrop.ItemData it)
+        {
+            try { return it != null && mRarityOf != null && Convert.ToInt32(mRarityOf.Invoke(null, new object[] { it })) >= LegendaryRarity; }
+            catch (Exception e) { Fail("RarityOf", e); return false; }
         }
 
         // Erster Schluessel in m_customData, der das Spiegeln verhindert, sonst null. content: Inhalt/Einzelstueck (RefuseKeys).
@@ -1328,7 +1433,11 @@ namespace Senfdeckel.PoVDivineOrb
                 if (fLastResult != null) fLastResult.SetValue(null, null);
                 if (fLastTierUp != null) fLastTierUp.SetValue(null, false);
                 why = WhyNotMirror(it);
-                if (why != null) return false;
+                if (why != null)
+                {
+                    log.LogInfo("Mirror of Kalandra abgelehnt" + (it != null && it.m_shared != null ? " (" + it.m_shared.m_name + ")" : "") + ": " + why);
+                    return false;
+                }
                 Player pl = Player.m_localPlayer;
                 Inventory inv = pl != null ? pl.GetInventory() : null;
                 if (inv == null) { why = "No inventory for the copy"; return false; }
@@ -1510,10 +1619,60 @@ namespace Senfdeckel.PoVDivineOrb
             return d;
         }
 
+        // 1.3.2: Attribut-Namen. PoV bis 7.1.0: AttrMight/AttrFinesse/AttrSpirit; ab 7.1.1 AttrStrength/AttrDexterity/
+        // AttrIntelligence (gleiche Stat-Zahlen 246-248; 7.1.x liest die alten Namen ueber Attrs.OldNames weiter). Gespeichert
+        // wird der alte Name (lesen beide Generationen). Kennt die laufende PoV-Version einen Namen nicht, gilt der Name der
+        // anderen Generation (einmal je Name im Log).
+        static readonly Dictionary<string, string> liveStat = new Dictionary<string, string>();
+
+        static string AttrCounterpart(string stat)
+        {
+            switch (stat)
+            {
+                case "AttrMight": return "AttrStrength";
+                case "AttrFinesse": return "AttrDexterity";
+                case "AttrSpirit": return "AttrIntelligence";
+                case "AttrStrength": return "AttrMight";
+                case "AttrDexterity": return "AttrFinesse";
+                case "AttrIntelligence": return "AttrSpirit";
+            }
+            return null;
+        }
+
+        static string LiveStat(string stat)
+        {
+            string other = AttrCounterpart(stat);
+            if (other == null) return stat;
+            string live;
+            if (liveStat.TryGetValue(stat, out live)) return live;
+            live = stat;
+            if (!Parses(stat) && Parses(other))
+            {
+                live = other;
+                log.LogInfo("Attribut-Name " + stat + " kennt diese PoV-Version nicht, gelesen als " + other + ".");
+            }
+            liveStat[stat] = live;
+            return live;
+        }
+
+        static bool Parses(string stat)
+        {
+            try
+            {
+                object row = Activator.CreateInstance(tAttributeRow);
+                fRowAttribute.SetValue(row, stat);
+                fRowValue.SetValue(row, 1f);
+                fRowForm.SetValue(row, "flat");
+                object[] args = { row, null, null };
+                return (bool)mParse.Invoke(null, args);
+            }
+            catch (Exception e) { Fail("Parse " + stat, e); return false; }
+        }
+
         static object NewRow(string stat, string form, string chips, float value)
         {
             object row = Activator.CreateInstance(tAttributeRow);
-            fRowAttribute.SetValue(row, stat);
+            fRowAttribute.SetValue(row, LiveStat(stat));
             fRowValue.SetValue(row, value);
             fRowForm.SetValue(row, form == "native" ? null : form);
             var list = fRowChips.GetValue(row) as List<string>;
@@ -1659,33 +1818,39 @@ namespace Senfdeckel.PoVDivineOrb
 
         static void MarkCorruptRow(IList rows, int start, ItemDrop.ItemData item)
         {
+            if (start < 0) return;
+            int offset = CorruptRowOffset(item);
+            if (offset < 0 || start + offset >= rows.Count) return;
+            object r = rows[start + offset];
+            string hex = Red.LightHex;
+            Color col;
+            ColorUtility.TryParseHtmlString(hex, out col);
+            string name = fTipName.GetValue(r) as string;
+            if (name != null && !name.StartsWith("<color=" + hex, StringComparison.Ordinal)) fTipName.SetValue(r, "<color=" + hex + ">" + name + "</color>");
+            if (fTipTint != null) fTipTint.SetValue(r, col);
+            if (fTipAccent != null) fTipAccent.SetValue(r, col);
+            if (fTipWarn != null) fTipWarn.SetValue(r, true);
+        }
+
+        // Zeile der verdoppelten Eigenschaft unter PoVs Eigenschaftszeilen (0 = erste), -1 = keine. Zaehlt wie GearRows:
+        // erst Praefixe, dann Suffixe, ohne inerte und (PoV 7.1) ohne Gem gewaehrende Eigenschaften.
+        static int CorruptRowOffset(ItemDrop.ItemData item)
+        {
             int idx = CorruptIndex(item);
-            if (idx < 0 || start < 0 || !corruptApiOk) return;
+            if (idx < 0 || !corruptApiOk) return -1;
             object env = mGearOf.Invoke(null, new object[] { item });
             IList affs = env != null ? fEnvAffixes.GetValue(env) as IList : null;
-            if (affs == null || idx >= affs.Count) return;
-            int row = start;
+            if (affs == null || idx >= affs.Count) return -1;
+            int row = 0;
             for (int place = 0; place <= 1; place++)
                 for (int i = 0; i < affs.Count; i++)
                 {
                     object a = affs[i];
-                    if (Convert.ToInt32(fAffPlace.GetValue(a)) != place || (bool)mInert.Invoke(null, new object[] { a })) continue;
-                    if (i == idx)
-                    {
-                        if (row >= rows.Count) return;
-                        object r = rows[row];
-                        string hex = Red.LightHex;
-                        Color col;
-                        ColorUtility.TryParseHtmlString(hex, out col);
-                        string name = fTipName.GetValue(r) as string;
-                        if (name != null && !name.StartsWith("<color=" + hex, StringComparison.Ordinal)) fTipName.SetValue(r, "<color=" + hex + ">" + name + "</color>");
-                        if (fTipTint != null) fTipTint.SetValue(r, col);
-                        if (fTipAccent != null) fTipAccent.SetValue(r, col);
-                        if (fTipWarn != null) fTipWarn.SetValue(r, true);
-                        return;
-                    }
+                    if (Convert.ToInt32(fAffPlace.GetValue(a)) != place || (bool)mInert.Invoke(null, new object[] { a }) || HiddenGrant(a)) continue;
+                    if (i == idx) return row;
                     row++;
                 }
+            return -1;
         }
 
         static void GearRowsPostfix(object m, ItemDrop.ItemData item, int __state)
@@ -2038,6 +2203,15 @@ namespace Senfdeckel.PoVDivineOrb
             }
             if (bad == 0) log.LogInfo("Divine-Liste geprueft: " + ok + " Zeilen gueltig.");
             else log.LogWarning("Divine-Liste: " + ok + " gueltig, " + bad + " ungueltig.");
+            try
+            {
+                Type tStat = AccessTools.TypeByName("PassiveTree.Stat");
+                bool renamed = tStat != null && tStat.IsEnum && Enum.IsDefined(tStat, "AttrStrength");
+                log.LogInfo("Attribute im Divine-Pool: gespeichert als AttrMight/AttrFinesse/AttrSpirit, " + (renamed
+                    ? "diese PoV-Version heisst sie AttrStrength/AttrDexterity/AttrIntelligence (gelesen als " + LiveStat("AttrMight") + "/" + LiveStat("AttrFinesse") + "/" + LiveStat("AttrSpirit") + ")."
+                    : "PoV kennt die Namen direkt."));
+            }
+            catch (Exception e) { Fail("Attribut-Namen", e); }
         }
 
         // ---------------------------------------------------------------- Rotes Aussehen (1.3.0)
@@ -2048,8 +2222,53 @@ namespace Senfdeckel.PoVDivineOrb
         //   tauscht sie fuer die Dauer von Crest gegen Rot (Finalizer stellt zurueck), dazu der Kopf-Nebel (Sheet.ArtBox).
         //   Die goldenen Zierleisten im Kopf sind Texturen und bleiben. "Corrupted" unten zeigt PoV selbst (pt.corrupt).
         // Gespiegelte Brunnen-Ringe (lila) koennen nicht korrumpiert werden und umgekehrt; fuer den Fall bleibt Lila.
+        // 1.3.4, PoV 7.4.0 (IL mit Mono.Cecil gelesen): ItemTooltip.Show ruft an Stelle 4 CardHeading (Stil "PoV 2.0",
+        //   get_CardsV2) und an Stelle 8 ClassicCrest (Stil "PoV"); ClassicCrest ist IL-gleich mit Crest aus 7.3.0, Crest
+        //   selbst nur noch eine Huelle ohne Aufrufer. Der Tausch sitzt deshalb auf beiden (HeadTargets), bis 7.3.0 weiter auf
+        //   Crest. CardHeading nimmt aus dem Stil Name (Titel, Trennlinie, Siegel), Label (Zeile "Rare ...") und Rail
+        //   (Sheet.HeaderEdge = Lerp(Rail, Name, 0,65), daraus toent CardSurface danach Karte und Metallrahmen); Wash,
+        //   RailLow und der Kopf-Nebel kommen dort nicht vor. Stil "Vanilla": PoV zeichnet keinen Kopf (Render bricht bei
+        //   !Wanted ab), dort gibt es wie bisher keine rote Kopfzeile.
+        // 1.3.5, PoV 7.5.0 (IL mit Mono.Cecil gelesen): ClassicCrest, GemCrest und Sheet.ClassicSurface sind entfernt,
+        //   ItemTooltip.Show ruft an Stelle 2 nur noch CardHeading (Crest ist eine Huelle darum, ohne Aufrufer). CardHeading
+        //   nimmt weiter Name, Label und Rail (HeaderEdge), dazu neu Sheet.CardRarity = Style.Kind (nur Eckzier bei Unique
+        //   und Legendary). Sheet.ArtBox hat in 7.5.0 keinen Aufrufer mehr. Fehlt ClassicCrest, gibt es den klassischen Stil
+        //   nicht: nichts zu faerben, keine Meldung.
         static class Red
         {
+            internal static string[] HeadHooks = new string[0];   // Namen der eingehakten Kopf-Methoden (Log, Tests)
+            internal static bool ArtHooked;                        // Sheet.ArtBox eingehakt (nur mit klassischem Kopf; Tests)
+
+            // Kopf-Methoden dieser PoV-Fassung, alle mit (Sheet s, Model m): ab 7.5.0 nur CardHeading, unter 7.4.0 dazu
+            // ClassicCrest, bis 7.3.0 Crest. Fehlt CardHeading neben ClassicCrest, steht es in missing; fehlen alle, ist die
+            // Liste leer und der Aufrufer laesst den Kopf in PoVs Farbe.
+            internal static List<MethodInfo> HeadTargets(Type tTip, Type tSheet, Type tModel, List<string> missing)
+            {
+                var list = new List<MethodInfo>();
+                if (tTip == null || tSheet == null || tModel == null) return list;
+                MethodInfo card = HeadMethod(tTip, "CardHeading", tSheet, tModel);
+                MethodInfo classic = HeadMethod(tTip, "ClassicCrest", tSheet, tModel);   // nur PoV 7.4.0
+                if (card == null && classic == null)
+                {
+                    MethodInfo crest = HeadMethod(tTip, "Crest", tSheet, tModel);   // bis PoV 7.3.0
+                    if (crest != null) list.Add(crest);
+                    return list;
+                }
+                if (card != null) list.Add(card); else if (missing != null) missing.Add("CardHeading fehlt, Stil PoV 2.0 ohne Rot");
+                if (classic != null) list.Add(classic);
+                return list;
+            }
+
+            // Klassischer Kopf (PoV bis 7.4.0): nur er nimmt RailLow und Wash und zeichnet den Kopf-Nebel ueber Sheet.ArtBox.
+            internal static bool IsClassicHead(string name) { return name == "ClassicCrest" || name == "Crest"; }
+
+            // Ohne AccessTools: eine Methode, die es in dieser PoV-Fassung nicht gibt, soll keine Harmony-Warnung schreiben.
+            static MethodInfo HeadMethod(Type t, string name, Type tSheet, Type tModel)
+            {
+                const BindingFlags f = BindingFlags.Static | BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+                return t.GetMethod(name, f, null, new[] { tSheet, tModel }, null);
+            }
+
             const int RareKind = 2;
             static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> marked =
                 new System.Runtime.CompilerServices.ConditionalWeakTable<object, object>();
@@ -2100,16 +2319,35 @@ namespace Senfdeckel.PoVDivineOrb
                     }
                     if (tTipModel != null) fModelRare = AccessTools.Field(tTipModel, "Rare");
                     MethodInfo head = AccessTools.Method(tItemTooltip, "Head");
-                    MethodInfo crest = tSheet != null && tTipModel != null ? AccessTools.Method(tItemTooltip, "Crest", new[] { tSheet, tTipModel }) : null;
-                    if (head != null && crest != null && fAll != null && fName != null && fLabel != null && fRail != null && fRailLow != null && fWash != null && fModelRare != null)
+                    var missing = new List<string>();
+                    List<MethodInfo> crests = HeadTargets(tItemTooltip, tSheet, tTipModel, missing);
+                    // RailLow und Wash nimmt nur der klassische Kopf: fehlen sie, bleibt der Rest eingehakt (1.3.5).
+                    if (head != null && crests.Count > 0 && fAll != null && fName != null && fLabel != null && fRail != null && fModelRare != null)
                     {
                         h.Patch(head, null, new HarmonyMethod(AccessTools.Method(typeof(Red), "HeadPostfix")));
-                        h.Patch(crest, prefix: new HarmonyMethod(AccessTools.Method(typeof(Red), "CrestPrefix")),
-                            finalizer: new HarmonyMethod(AccessTools.Method(typeof(Red), "CrestFinalizer")));
-                        MethodInfo art = tSheet != null ? AccessTools.Method(tSheet, "ArtBox") : null;
+                        var hooked = new List<string>();
+                        foreach (MethodInfo crest in crests)
+                        {
+                            // je Ziel einzeln: scheitert eines, behaelt der andere Stil seinen roten Kopf
+                            try
+                            {
+                                h.Patch(crest, prefix: new HarmonyMethod(AccessTools.Method(typeof(Red), "CrestPrefix")),
+                                    finalizer: new HarmonyMethod(AccessTools.Method(typeof(Red), "CrestFinalizer")));
+                                hooked.Add(crest.Name);
+                            }
+                            catch (Exception e) { missing.Add(crest.Name + " nicht eingehakt"); Fail("RedHead " + crest.Name, e); }
+                        }
+                        HeadHooks = hooked.ToArray();
+                        // Kopf-Nebel: nur mit klassischem Kopf (unter 7.5.0 ruft niemand mehr Sheet.ArtBox).
+                        bool classicHead = false;
+                        foreach (string name in hooked) if (IsClassicHead(name)) classicHead = true;
+                        MethodInfo art = classicHead && tSheet != null ? AccessTools.Method(tSheet, "ArtBox") : null;
                         if (art != null) h.Patch(art, new HarmonyMethod(AccessTools.Method(typeof(Red), "ArtBoxPrefix")));
+                        ArtHooked = art != null;
+                        if (hooked.Count > 0) log.LogInfo("Roter Tooltip-Kopf eingehakt: ItemTooltip." + string.Join(", ItemTooltip.", HeadHooks) + ".");
+                        if (missing.Count > 0) failed.Add("Rot im Tooltip-Kopf (" + string.Join("; ", missing.ToArray()) + ")");
                     }
-                    else failed.Add("Rot im Tooltip (ItemTooltip.Head/Crest, Rarity.Style)");
+                    else failed.Add("Rot im Tooltip (ItemTooltip.Head, Kopf CardHeading/ClassicCrest/Crest, Rarity.Style): Kopfzeile bleibt in PoVs Farbe");
                 }
                 catch (Exception e) { failed.Add("Rot"); Fail("Red", e); }
             }
@@ -2152,13 +2390,13 @@ namespace Senfdeckel.PoVDivineOrb
                     sName = (Color)fName.GetValue(style);
                     sLabel = (Color)fLabel.GetValue(style);
                     sRail = (Color)fRail.GetValue(style);
-                    sRailLow = (Color)fRailLow.GetValue(style);
-                    sWash = (Color)fWash.GetValue(style);
+                    if (fRailLow != null) sRailLow = (Color)fRailLow.GetValue(style);
+                    if (fWash != null) sWash = (Color)fWash.GetValue(style);
                     fName.SetValue(style, Light);
                     fLabel.SetValue(style, Light);
                     fRail.SetValue(style, Main);
-                    fRailLow.SetValue(style, Color.Lerp(Main, Color.black, 0.55f));
-                    fWash.SetValue(style, new Color(Main.r, Main.g, Main.b, sWash.a));
+                    if (fRailLow != null) fRailLow.SetValue(style, Color.Lerp(Main, Color.black, 0.55f));
+                    if (fWash != null) fWash.SetValue(style, new Color(Main.r, Main.g, Main.b, sWash.a));
                     active = true;
                     __state = true;
                 }
@@ -2177,8 +2415,8 @@ namespace Senfdeckel.PoVDivineOrb
                             fName.SetValue(style, sName);
                             fLabel.SetValue(style, sLabel);
                             fRail.SetValue(style, sRail);
-                            fRailLow.SetValue(style, sRailLow);
-                            fWash.SetValue(style, sWash);
+                            if (fRailLow != null) fRailLow.SetValue(style, sRailLow);
+                            if (fWash != null) fWash.SetValue(style, sWash);
                         }
                     }
                     catch (Exception e) { log.LogError("Rare-Stil nicht zurueckgesetzt: " + e); }
@@ -2197,6 +2435,98 @@ namespace Senfdeckel.PoVDivineOrb
             {
                 IList all = fAll.GetValue(null) as IList;
                 return all != null && all.Count > RareKind ? all[RareKind] : null;
+            }
+        }
+
+        // ---------------------------------------------------------------- Looking-Glass-Sperre (1.3.3)
+        // PoV 7.1+ (PassiveTree.Encounters.Mirror, mit Mono.Cecil in 7.1.2 und 7.2.1 gelesen, gleiches IL): Der grosse
+        // Spiegel-Amboss liest sein Fach ueber ReflectionRecipe.Read(Inventory) -> Read(List<ItemData>): Base = das Rare,
+        // Donor = das Unique; findet Read einen Fehler, steht er in recipe.Error (PoV sperrt so seine "pt.reflected"-Kopien:
+        // Error = ItemLock.Why). GreatAnvilWindow.Draw zeigt Error im Fenster, MirrorEncounter.Strike ruft Forge, und Forge gibt
+        // bei gesetztem Error null zurueck: dann wird nichts verbraucht und die Items bleiben im Fach. Unsere Items (Mirrored,
+        // Brunnen-Ring, Divine-Zeile, offene Brunnen-Wahl) bekommen hier denselben Weg, als Rare und als Unique.
+        // Diagnosezeile einmal je Sperre (gleiche Items und Grund nur erneut, wenn Read 5 s nicht mehr damit lief, z. B. Fenster
+        // wieder geoeffnet); Read laeuft im Fenster jedes Bild.
+        internal static class Glass
+        {
+            const string RecipeType = "PassiveTree.Encounters.Mirror.ReflectionRecipe";
+            public const string MirroredWhy = "The anvil takes no mirrored items";
+            public const string DivineWhy = "The anvil takes no items with a divine property";
+            static FieldInfo fBase, fDonor, fError;
+            static object lastBase, lastDonor;
+            static string lastWhy;
+            static int lastSeen;
+            public static bool Active;
+            public static int Hooks;
+
+            public static void Patch(Harmony h, List<string> failed)
+            {
+                try
+                {
+                    Type t = AccessTools.TypeByName(RecipeType);
+                    if (t == null)
+                    {
+                        log.LogInfo("Looking-Glass-Sperre: diese PoV-Version hat keinen Looking-Glass-Amboss (ReflectionRecipe fehlt), nichts zu sperren.");
+                        return;
+                    }
+                    MethodInfo read = AccessTools.Method(t, "Read", new[] { typeof(List<ItemDrop.ItemData>) });
+                    fBase = AccessTools.Field(t, "Base");
+                    fDonor = AccessTools.Field(t, "Donor");
+                    fError = AccessTools.Field(t, "Error");
+                    if (read == null || read.ReturnType != t || fBase == null || fDonor == null || fError == null ||
+                        fBase.FieldType != typeof(ItemDrop.ItemData) || fDonor.FieldType != typeof(ItemDrop.ItemData) || fError.FieldType != typeof(string))
+                    {
+                        failed.Add("Looking-Glass-Sperre (ReflectionRecipe.Read/Base/Donor/Error)");
+                        log.LogWarning("Looking-Glass-Sperre nicht moeglich: ReflectionRecipe.Read, Base, Donor oder Error geaendert. Mirrored-/Divine-Items sind im Amboss NICHT gesperrt.");
+                        return;
+                    }
+                    h.Patch(read, postfix: new HarmonyMethod(AccessTools.Method(typeof(Glass), "ReadPostfix")));
+                    Active = true;
+                    Hooks++;
+                    log.LogInfo("Looking-Glass-Sperre an: Mirrored-, Divine- und Brunnen-Items (auch offene Wahl) nimmt der Looking-Glass-Amboss nicht (ReflectionRecipe.Read).");
+                }
+                catch (Exception e) { failed.Add("Looking-Glass-Sperre"); Fail("Looking-Glass", e); }
+            }
+
+            // Grund, warum der Amboss das Item nicht nimmt, oder null.
+            public static string Why(ItemDrop.ItemData it)
+            {
+                if (it == null || it.m_customData == null) return null;
+                Dictionary<string, string> cd = it.m_customData;
+                if (cd.ContainsKey(PendingKey)) return PendingText;
+                if (cd.ContainsKey(MirrorKey) || cd.ContainsKey(ReflectedKey)) return MirroredWhy;
+                if (cd.ContainsKey(DataKey)) return DivineWhy;
+                return null;
+            }
+
+            static void ReadPostfix(object __result)
+            {
+                try
+                {
+                    if (__result == null) return;
+                    var b = fBase.GetValue(__result) as ItemDrop.ItemData;
+                    var d = fDonor.GetValue(__result) as ItemDrop.ItemData;
+                    string why = Why(b);
+                    bool rare = why != null;
+                    if (!rare) why = Why(d);
+                    if (why == null) return;
+                    string before = fError.GetValue(__result) as string;
+                    fError.SetValue(__result, why);
+                    Note(b, d, rare, why, before);
+                }
+                catch (Exception e) { Fail("Looking-Glass (Read)", e); }
+            }
+
+            static void Note(ItemDrop.ItemData b, ItemDrop.ItemData d, bool rare, string why, string before)
+            {
+                int now = Environment.TickCount;
+                bool same = ReferenceEquals(b, lastBase) && ReferenceEquals(d, lastDonor) && why == lastWhy && unchecked(now - lastSeen) < 5000;
+                lastBase = b; lastDonor = d; lastWhy = why; lastSeen = now;
+                if (same) return;
+                ItemDrop.ItemData it = rare ? b : d;
+                log.LogInfo("Looking-Glass-Sperre: " + (it.m_shared != null ? it.m_shared.m_name : "?") + " (" + (rare ? "Rare" : "Unique") +
+                            ") nicht angenommen: \"" + why + "\"" + (string.IsNullOrEmpty(before) ? "" : " (PoV meldete sonst: \"" + before + "\")") +
+                            "; nichts verbraucht, die Items bleiben im Amboss-Fach.");
             }
         }
     }
